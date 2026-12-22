@@ -13,8 +13,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    
+
     "rest_framework",
+    "accounts",
 ]
 
 MIDDLEWARE = [
@@ -67,6 +68,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+AUTH_USER_MODEL = "accounts.User"
+
 STORAGE_ROOT = config.STORAGE_ROOT
 
 REST_FRAMEWORK = {
@@ -104,6 +107,11 @@ LOGGING = {
             "propagate": False,
         },
         "my_cloud": {
+            "handlers": ["console"],
+            "level": "DEBUG",
+            "propagate": False,
+        },
+        "accounts": {
             "handlers": ["console"],
             "level": "DEBUG",
             "propagate": False,
