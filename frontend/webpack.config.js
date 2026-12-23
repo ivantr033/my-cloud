@@ -43,5 +43,11 @@ module.exports = {
         open: true,
         hot: true,
         historyApiFallback: true,
+        proxy: [
+            {
+                context: ['/api'],
+                target: 'http://127.0.0.1:8000',
+            },
+        ],
     },
 };
