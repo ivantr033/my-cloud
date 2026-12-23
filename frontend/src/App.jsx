@@ -5,6 +5,8 @@ import { fetchCsrfToken, fetchCurrentUser } from './api/authApi';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
 import { clearAuthUser, setAuthUser } from './store/actions';
 
 function App() {
@@ -30,8 +32,8 @@ function App() {
             <main className="container page-content">
                 <Routes>
                     <Route path="/" element={<HomePage />} />
-                    <Route path="/login" element={<div>Вход</div>} />
-                    <Route path="/register" element={<div>Регистрация</div>} />
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegisterPage />} />
                     <Route
                         path="/storage"
                         element={
