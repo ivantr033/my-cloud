@@ -1,0 +1,30 @@
+import {
+    AUTH_CLEAR_USER,
+    FILES_ADD_ITEM,
+    FILES_SET_ERROR,
+    FILES_SET_LIST,
+    FILES_SET_LOADING,
+} from './actions';
+
+const initialState = {
+    items: [],
+    loading: false,
+    error: '',
+};
+
+export function filesReducer(state = initialState, action) {
+    switch (action.type) {
+        case FILES_SET_LOADING:
+            return { ...state, loading: action.payload, error: '' };
+        case FILES_SET_LIST:
+            return { ...state, items: action.payload, loading: false, error: '' };
+        case FILES_ADD_ITEM:
+            return { ...state, items: [action.payload, ...state.items] };
+        case FILES_SET_ERROR:
+            return { ...state, loading: false, error: action.payload };
+        case AUTH_CLEAR_USER:
+            return initialState;
+        default:
+            return state;
+    }
+}

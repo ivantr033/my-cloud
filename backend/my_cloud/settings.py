@@ -13,9 +13,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-
     "rest_framework",
     "accounts",
+    "files",
 ]
 
 MIDDLEWARE = [
@@ -112,6 +112,11 @@ LOGGING = {
             "propagate": False,
         },
         "accounts": {
+            "handlers": ["console"],
+            "level": "DEBUG",
+            "propagate": False,
+        },
+        "files": {
             "handlers": ["console"],
             "level": "DEBUG",
             "propagate": False,

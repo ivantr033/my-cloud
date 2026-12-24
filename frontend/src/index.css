@@ -90,3 +90,23 @@ body {
 .form-footer {
     margin-top: 14px;
 }
+
+.upload-box {
+    margin: 16px 0 24px;
+    padding: 16px;
+    border: 1px solid #ccc;
+    max-width: 520px;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+}
+
+.data-table th,
+.data-table td {
+    border: 1px solid #ccc;
+    padding: 8px;
+    text-align: left;
+}

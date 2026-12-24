@@ -13,4 +13,5 @@ def health_check(request):
 urlpatterns = [
     path("api/health/", health_check, name="health-check"),
     path("api/auth/", include("accounts.urls")),
+    path("api/files/", include("files.urls")),
 ]

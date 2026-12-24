@@ -2,6 +2,11 @@ export const AUTH_SET_USER = 'auth/SET_USER';
 export const AUTH_CLEAR_USER = 'auth/CLEAR_USER';
 export const AUTH_SET_INITIALIZED = 'auth/SET_INITIALIZED';
 
+export const FILES_SET_LIST = 'files/SET_LIST';
+export const FILES_ADD_ITEM = 'files/ADD_ITEM';
+export const FILES_SET_LOADING = 'files/SET_LOADING';
+export const FILES_SET_ERROR = 'files/SET_ERROR';
+
 export function setAuthUser(user) {
     return { type: AUTH_SET_USER, payload: user };
 }
@@ -12,4 +17,20 @@ export function clearAuthUser() {
 
 export function setAuthInitialized() {
     return { type: AUTH_SET_INITIALIZED };
+}
+
+export function setFilesList(files) {
+    return { type: FILES_SET_LIST, payload: files };
+}
+
+export function addFileItem(file) {
+    return { type: FILES_ADD_ITEM, payload: file };
+}
+
+export function setFilesLoading(loading) {
+    return { type: FILES_SET_LOADING, payload: loading };
+}
+
+export function setFilesError(error) {
+    return { type: FILES_SET_ERROR, payload: error };
 }

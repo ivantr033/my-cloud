@@ -8,6 +8,7 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import { clearAuthUser, setAuthUser } from './store/actions';
+import StoragePage from './pages/StoragePage';
 
 function App() {
     const dispatch = useDispatch();
@@ -38,7 +39,7 @@ function App() {
                         path="/storage"
                         element={
                             <ProtectedRoute>
-                                <div>Файловое хранилище</div>
+                                <StoragePage />
                             </ProtectedRoute>
                         }
                     />
