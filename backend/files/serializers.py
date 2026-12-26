@@ -3,6 +3,8 @@ from .models import StoredFile
 
 
 class StoredFileSerializer(serializers.ModelSerializer):
+    share_url = serializers.SerializerMethodField()
+
     class Meta:
         model = StoredFile
         fields = (
@@ -12,8 +14,17 @@ class StoredFileSerializer(serializers.ModelSerializer):
             "uploaded_at",
             "last_downloaded_at",
             "comment",
+            "share_token",
+            "share_url",
         )
         read_only_fields = fields
+
+    def get_share_url(self, obj: StoredFile) -> str:
+        path = f"/api/files/public/{obj.share_token}/"
+        request = self.context.get("request")
+        if request is not None:
+            return request.build_absolute_uri(path)
+        return path
 
 
 class FileUploadSerializer(serializers.Serializer):

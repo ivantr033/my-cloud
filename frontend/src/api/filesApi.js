@@ -27,3 +27,13 @@ export function deleteFile(fileId) {
         method: 'DELETE',
     });
 }
+
+export function getFileDownloadUrl(fileId, { inline = false } = {}) {
+    return `/api/files/${fileId}/download/${inline ? '?inline=1' : ''}`;
+}
+
+export function regenerateShareLink(fileId) {
+    return apiRequest(`/api/files/${fileId}/share-link/`, {
+        method: 'POST',
+    });
+}

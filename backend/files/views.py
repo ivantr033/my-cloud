@@ -1,18 +1,96 @@
 import logging
+import mimetypes
 from pathlib import Path
 from typing import Any, cast
 from django.core.files.uploadedfile import UploadedFile
+from django.http import FileResponse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from accounts.models import User
-from .models import StoredFile
-from .serializers import FileUploadSerializer, FileUpdateSerializer, StoredFileSerializer
-from .services import delete_file_from_disk, save_uploaded_file
+from .models import StoredFile, generate_share_token
+from .serializers import (
+    FileUpdateSerializer,
+    FileUploadSerializer,
+    StoredFileSerializer,
+)
+from .services import (
+    delete_file_from_disk,
+    resolve_stored_file_path,
+    save_uploaded_file,
+)
 
 logger = logging.getLogger("files")
+
+
+def get_accessible_file(
+    user: User, file_id: int
+) -> tuple[StoredFile | None, Response | None]:
+    stored_file = StoredFile.objects.select_related("owner").filter(pk=file_id).first()
+
+    if stored_file is None:
+        logger.warning(
+            'File id=%s not found (requested by "%s")', file_id, user.username
+        )
+        return None, Response(
+            {"detail": "Файл не найден."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    if stored_file.owner.pk != user.pk and not user.is_admin:
+        logger.warning(
+            'Access denied to file id=%s for user "%s"', file_id, user.username
+        )
+        return None, Response(
+            {"detail": "Доступ к файлу запрещён."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    return stored_file, None
+
+
+def build_file_response(
+    stored_file: StoredFile, inline: bool = False
+) -> FileResponse | Response:
+    try:
+        file_path = resolve_stored_file_path(stored_file.storage_path)
+    except ValueError:
+        logger.error(
+            "Invalid storage path for file id=%s: %s",
+            stored_file.pk,
+            stored_file.storage_path,
+        )
+        return Response(
+            {"detail": "Некорректный путь к файлу."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    if not file_path.exists() or not file_path.is_file():
+        logger.error(
+            "File missing on disk for id=%s (%s)",
+            stored_file.pk,
+            stored_file.storage_path,
+        )
+        return Response(
+            {"detail": "Файл не найден на сервере."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    stored_file.last_downloaded_at = timezone.now()
+    stored_file.save(update_fields=["last_downloaded_at"])
+
+    guessed_type, _ = mimetypes.guess_type(stored_file.original_name)
+    content_type = guessed_type or "application/octet-stream"
+
+    return FileResponse(
+        file_path.open("rb"),
+        as_attachment=not inline,
+        filename=stored_file.original_name,
+        content_type=content_type,
+    )
 
 
 class FileListUploadView(APIView):
@@ -23,10 +101,10 @@ class FileListUploadView(APIView):
         user = cast(User, request.user)
         files = StoredFile.objects.filter(owner=user)
         logger.debug('Listed %d files for user "%s"', files.count(), user.username)
-        return Response(
-            {"files": StoredFileSerializer(files, many=True).data},
-            status=status.HTTP_200_OK,
+        serializer = StoredFileSerializer(
+            files, many=True, context={"request": request}
         )
+        return Response({"files": serializer.data}, status=status.HTTP_200_OK)
 
     def post(self, request):
         user = cast(User, request.user)
@@ -80,47 +158,21 @@ class FileListUploadView(APIView):
             stored_file.pk,
         )
         return Response(
-            {"file": StoredFileSerializer(stored_file).data},
+            {
+                "file": StoredFileSerializer(
+                    stored_file, context={"request": request}
+                ).data
+            },
             status=status.HTTP_201_CREATED,
         )
 
 
 class FileDetailView(APIView):
     permission_classes = [IsAuthenticated]
-
-    def _get_accessible_file(
-        self, request, file_id: int
-    ) -> tuple[StoredFile | None, Response | None]:
-        user = cast(User, request.user)
-        stored_file = (
-            StoredFile.objects.select_related("owner").filter(pk=file_id).first()
-        )
-
-        if stored_file is None:
-            logger.warning(
-                'File id=%s not found (requested by "%s")', file_id, user.username
-            )
-            return None, Response(
-                {"detail": "Файл не найден."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        if stored_file.owner.pk != user.pk and not user.is_admin:
-            logger.warning(
-                'Access denied to file id=%s for user "%s"',
-                file_id,
-                user.username,
-            )
-            return None, Response(
-                {"detail": "Доступ к файлу запрещён."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        return stored_file, None
-
+    
     def patch(self, request, file_id: int):
         user = cast(User, request.user)
-        stored_file, error_response = self._get_accessible_file(request, file_id)
+        stored_file, error_response = get_accessible_file(user, file_id)
         if error_response is not None or stored_file is None:
             return error_response
 
@@ -154,13 +206,17 @@ class FileDetailView(APIView):
             stored_file.original_name,
         )
         return Response(
-            {"file": StoredFileSerializer(stored_file).data},
+            {
+                "file": StoredFileSerializer(
+                    stored_file, context={"request": request}
+                ).data
+            },
             status=status.HTTP_200_OK,
         )
 
     def delete(self, request, file_id: int):
         user = cast(User, request.user)
-        stored_file, error_response = self._get_accessible_file(request, file_id)
+        stored_file, error_response = get_accessible_file(user, file_id)
         if error_response is not None or stored_file is None:
             return error_response
 
@@ -175,7 +231,75 @@ class FileDetailView(APIView):
             original_name,
             file_id,
         )
+        return Response({"detail": "Файл успешно удалён."}, status=status.HTTP_200_OK)
+
+
+class FileDownloadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, file_id: int):
+        user = cast(User, request.user)
+        stored_file, error_response = get_accessible_file(user, file_id)
+        if error_response is not None or stored_file is None:
+            return error_response
+
+        inline = request.query_params.get("inline") == "1"
+        logger.info(
+            'User "%s" requested file id=%s ("%s", inline=%s)',
+            user.username,
+            stored_file.pk,
+            stored_file.original_name,
+            inline,
+        )
+        return build_file_response(stored_file, inline=inline)
+
+
+class FileShareLinkView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, file_id: int):
+        user = cast(User, request.user)
+        stored_file, error_response = get_accessible_file(user, file_id)
+        if error_response is not None or stored_file is None:
+            return error_response
+
+        stored_file.share_token = generate_share_token()
+        stored_file.save(update_fields=["share_token"])
+
+        logger.info(
+            'User "%s" regenerated share link for file id=%s',
+            user.username,
+            stored_file.pk,
+        )
         return Response(
-            {"detail": "Файл успешно удалён."},
+            {
+                "file": StoredFileSerializer(
+                    stored_file, context={"request": request}
+                ).data
+            },
             status=status.HTTP_200_OK,
         )
+
+
+class PublicFileDownloadView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, share_token: str):
+        stored_file = StoredFile.objects.filter(share_token=share_token).first()
+        if stored_file is None:
+            logger.warning(
+                'Public download failed: invalid share token "%s"', share_token
+            )
+            return Response(
+                {"detail": "Файл по указанной ссылке не найден."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        inline = request.query_params.get("inline") == "1"
+        logger.info(
+            'Public download for file id=%s ("%s", inline=%s)',
+            stored_file.pk,
+            stored_file.original_name,
+            inline,
+        )
+        return build_file_response(stored_file, inline=inline)

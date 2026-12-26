@@ -42,6 +42,14 @@ body {
     margin-top: 16px;
 }
 
+a.btn {
+    text-decoration: none;
+    color: inherit;
+    border: 1px solid #767676;
+    background: #efefef;
+    font-size: 13.33px;
+}
+
 .btn {
     padding: 6px 12px;
     cursor: pointer;

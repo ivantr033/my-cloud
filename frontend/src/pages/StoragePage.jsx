@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { deleteFile, fetchFiles, updateFile, uploadFile } from '../api/filesApi';
+
+import { 
+    deleteFile,
+    fetchFiles,
+    updateFile,
+    uploadFile,
+    getFileDownloadUrl,
+    regenerateShareLink 
+} from '../api/filesApi';
+
 import {
     addFileItem,
     removeFileItem,
@@ -9,6 +18,7 @@ import {
     setFilesLoading,
     updateFileItem,
 } from '../store/actions';
+
 import { formatDateTime, formatFileSize } from '../utils/formatters';
 
 function StoragePage() {
@@ -140,6 +150,49 @@ function StoragePage() {
         }
     }
 
+    function refreshFilesAfterDownload() {
+        setTimeout(async () => {
+            try {
+                const data = await fetchFiles();
+                dispatch(setFilesList(data.files));
+            } catch {
+                // Ignore background refresh errors
+            }
+        }, 500);
+    }
+
+    async function copyToClipboard(url) {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(url);
+        } else {
+            window.prompt('Скопируйте ссылку:', url);
+        }
+    }
+
+    async function handleCopyShareLink(file) {
+        setActionError('');
+        setActionSuccess('');
+        try {
+            await copyToClipboard(file.share_url);
+            setActionSuccess(`Публичная ссылка для «${file.original_name}» скопирована.`);
+        } catch {
+            setActionError('Не удалось скопировать ссылку.');
+        }
+    }
+
+    async function handleRegenerateShareLink(file) {
+        setActionError('');
+        setActionSuccess('');
+        try {
+            const data = await regenerateShareLink(file.id);
+            dispatch(updateFileItem(data.file));
+            await copyToClipboard(data.file.share_url);
+            setActionSuccess(`Новая публичная ссылка для «${file.original_name}» создана и скопирована.`);
+        } catch (err) {
+            setActionError(err.message || 'Не удалось обновить публичную ссылку.');
+        }
+    }
+
     return (
         <section>
             <h1>Файловое хранилище</h1>
@@ -256,22 +309,53 @@ function StoragePage() {
                                                     </button>
                                                 </>
                                             ) : (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        className="btn"
-                                                        onClick={() => startEditing(file)}
-                                                    >
-                                                        Переименовать / Комментарий
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-danger"
-                                                        onClick={() => handleDelete(file)}
-                                                    >
-                                                        Удалить
-                                                    </button>
-                                                </>
+                                                    <>
+                                                        <a
+                                                            href={getFileDownloadUrl(file.id, { inline: true })}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="btn"
+                                                            onClick={refreshFilesAfterDownload}
+                                                        >
+                                                            Просмотр
+                                                        </a>
+                                                        <a
+                                                            href={getFileDownloadUrl(file.id)}
+                                                            download={file.original_name}
+                                                            className="btn"
+                                                            onClick={refreshFilesAfterDownload}
+                                                        >
+                                                            Скачать
+                                                        </a>
+                                                        <button
+                                                            type="button"
+                                                            className="btn"
+                                                            onClick={() => handleCopyShareLink(file)}
+                                                        >
+                                                            Копировать ссылку
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn"
+                                                            onClick={() => handleRegenerateShareLink(file)}
+                                                        >
+                                                            Обновить ссылку
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn"
+                                                            onClick={() => startEditing(file)}
+                                                        >
+                                                            Переименовать / Комментарий
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-danger"
+                                                            onClick={() => handleDelete(file)}
+                                                        >
+                                                            Удалить
+                                                        </button>
+                                                    </>
                                             )}
                                         </div>
                                     </td>
