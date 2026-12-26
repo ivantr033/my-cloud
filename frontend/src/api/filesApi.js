@@ -1,15 +1,17 @@
 import { apiRequest } from './client';
 
-export function fetchFiles() {
-    return apiRequest('/api/files/');
+export function fetchFiles(userId = null) {
+    const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+    return apiRequest(`/api/files/${query}`);
 }
 
-export function uploadFile({ file, comment }) {
+export function uploadFile({ file, comment, userId = null }) {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('comment', comment || '');
 
-    return apiRequest('/api/files/', {
+    const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+    return apiRequest(`/api/files/${query}`, {
         method: 'POST',
         body: formData,
     });

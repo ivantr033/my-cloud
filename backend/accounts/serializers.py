@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from .models import User
+from files.models import StoredFile
 from .validators import (
     validate_email_format,
     validate_password_strength,
@@ -112,5 +113,45 @@ class LoginSerializer(serializers.Serializer):
         error_messages={
             "required": "Введите пароль.",
             "blank": "Введите пароль.",
+        },
+    )
+
+
+class AdminUserSerializer(serializers.ModelSerializer):
+    files_count = serializers.SerializerMethodField()
+    total_size = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "username",
+            "full_name",
+            "email",
+            "is_admin",
+            "created_at",
+            "files_count",
+            "total_size",
+        )
+        read_only_fields = fields
+
+    def get_files_count(self, obj: User) -> int:
+        annotated = getattr(obj, "files_count", None)
+        if annotated is not None:
+            return int(annotated)
+        return StoredFile.objects.filter(owner=obj).count()
+
+    def get_total_size(self, obj: User) -> int:
+        annotated = getattr(obj, "total_size", None)
+        if annotated is not None:
+            return int(annotated)
+        return sum(StoredFile.objects.filter(owner=obj).values_list("size", flat=True))
+
+
+class AdminUserUpdateSerializer(serializers.Serializer):
+    is_admin = serializers.BooleanField(
+        error_messages={
+            "required": "Укажите значение признака администратора.",
+            "invalid": "Некорректное значение признака администратора.",
         },
     )

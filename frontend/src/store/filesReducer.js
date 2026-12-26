@@ -10,6 +10,7 @@ import {
 
 const initialState = {
     items: [],
+    owner: null,
     loading: false,
     error: '',
 };
@@ -19,7 +20,7 @@ export function filesReducer(state = initialState, action) {
         case FILES_SET_LOADING:
             return { ...state, loading: action.payload, error: '' };
         case FILES_SET_LIST:
-            return { ...state, items: action.payload, loading: false, error: '' };
+            return { ...state, items: action.payload.files || [], owner: action.payload.owner || null, loading: false, error: '' };
         case FILES_ADD_ITEM:
             return { ...state, items: [action.payload, ...state.items] };
         case FILES_UPDATE_ITEM:
@@ -27,7 +28,7 @@ export function filesReducer(state = initialState, action) {
         case FILES_REMOVE_ITEM:
             return { ...state, items: state.items.filter(item => item.id !== action.payload) };
         case FILES_SET_ERROR:
-            return { ...state, loading: false, error: action.payload };
+            return { ...state, items: [], owner: null, loading: false, error: action.payload };
         case AUTH_CLEAR_USER:
             return initialState;
         default:

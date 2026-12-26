@@ -12,11 +12,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from accounts.models import User
 from .models import StoredFile, generate_share_token
+from accounts.serializers import UserSerializer
+
 from .serializers import (
     FileUpdateSerializer,
     FileUploadSerializer,
     StoredFileSerializer,
 )
+
 from .services import (
     delete_file_from_disk,
     resolve_stored_file_path,
@@ -50,6 +53,48 @@ def get_accessible_file(
         )
 
     return stored_file, None
+
+
+def resolve_target_user(request) -> tuple[User | None, Response | None]:
+    current_user = cast(User, request.user)
+    raw_user_id = request.query_params.get("user_id")
+
+    if not raw_user_id:
+        return current_user, None
+
+    try:
+        target_id = int(raw_user_id)
+    except ValueError:
+        logger.warning(
+            'Invalid user_id query param "%s" from "%s"',
+            raw_user_id,
+            current_user.username,
+        )
+        return None, Response(
+            {"detail": "Некорректный идентификатор пользователя."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if target_id != current_user.pk and not current_user.is_admin:
+        logger.warning(
+            'Non-admin user "%s" attempted to access storage of user_id=%s',
+            current_user.username,
+            target_id,
+        )
+        return None, Response(
+            {"detail": "Доступ к чужому хранилищу запрещён."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    target_user = User.objects.filter(pk=target_id).first()
+    if target_user is None:
+        logger.warning("Requested storage for non-existent user_id=%s", target_id)
+        return None, Response(
+            {"detail": "Пользователь не найден."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    return target_user, None
 
 
 def build_file_response(
@@ -98,23 +143,46 @@ class FileListUploadView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     def get(self, request):
-        user = cast(User, request.user)
-        files = StoredFile.objects.filter(owner=user)
-        logger.debug('Listed %d files for user "%s"', files.count(), user.username)
+        current_user = cast(User, request.user)
+        target_user, error_response = resolve_target_user(request)
+        if error_response is not None or target_user is None:
+            return error_response
+
+        files = StoredFile.objects.filter(owner=target_user)
+        logger.debug(
+            'User "%s" listed %d files of user "%s"',
+            current_user.username,
+            files.count(),
+            target_user.username,
+        )
         serializer = StoredFileSerializer(
             files, many=True, context={"request": request}
         )
-        return Response({"files": serializer.data}, status=status.HTTP_200_OK)
+        return Response(
+            {
+                "files": serializer.data,
+                "owner": UserSerializer(target_user).data,
+            },
+            status=status.HTTP_200_OK,
+        )
 
     def post(self, request):
-        user = cast(User, request.user)
-        logger.debug('File upload attempt by user "%s"', user.username)
+        current_user = cast(User, request.user)
+        target_user, error_response = resolve_target_user(request)
+        if error_response is not None or target_user is None:
+            return error_response
+
+        logger.debug(
+            'File upload attempt by "%s" into storage of "%s"',
+            current_user.username,
+            target_user.username,
+        )
 
         serializer = FileUploadSerializer(data=request.data)
         if not serializer.is_valid():
             logger.warning(
                 'File upload validation failed for user "%s": %s',
-                user.username,
+                current_user.username,
                 serializer.errors,
             )
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -125,7 +193,7 @@ class FileListUploadView(APIView):
         original_name = Path(uploaded_file.name or "file").name[:255]
 
         try:
-            relative_path, file_size = save_uploaded_file(user, uploaded_file)
+            relative_path, file_size = save_uploaded_file(target_user, uploaded_file)
         except (OSError, ValueError):
             return Response(
                 {"detail": "Ошибка сервера при сохранении файла."},
@@ -134,7 +202,7 @@ class FileListUploadView(APIView):
 
         try:
             stored_file = StoredFile.objects.create(
-                owner=user,
+                owner=target_user,
                 original_name=original_name,
                 size=file_size,
                 comment=comment,
@@ -151,11 +219,12 @@ class FileListUploadView(APIView):
             )
 
         logger.info(
-            'User "%s" uploaded file "%s" (%d bytes, id=%s)',
-            user.username,
+            'User "%s" uploaded file "%s" (%d bytes, id=%s) for "%s"',
+            current_user.username,
             original_name,
             file_size,
             stored_file.pk,
+            target_user.username,
         )
         return Response(
             {

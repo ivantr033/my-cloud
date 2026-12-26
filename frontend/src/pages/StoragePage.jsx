@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { formatDateTime, formatFileSize } from '../utils/formatters';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { 
     deleteFile,
@@ -19,8 +21,6 @@ import {
     updateFileItem,
 } from '../store/actions';
 
-import { formatDateTime, formatFileSize } from '../utils/formatters';
-
 function StoragePage() {
     const dispatch = useDispatch();
     const { items, loading, error } = useSelector((state) => state.files);
@@ -39,19 +39,24 @@ function StoragePage() {
     const [actionError, setActionError] = useState('');
     const [actionSuccess, setActionSuccess] = useState('');
 
+    const [searchParams] = useSearchParams();
+    const targetUserId = searchParams.get('userId');
+    const currentUser = useSelector((state) => state.auth.user);
+    const owner = useSelector((state) => state.files.owner);
+
     useEffect(() => {
         async function loadFiles() {
             dispatch(setFilesLoading(true));
             try {
-                const data = await fetchFiles();
-                dispatch(setFilesList(data.files));
+                const data = await fetchFiles(targetUserId);
+                dispatch(setFilesList(data));
             } catch (err) {
                 dispatch(setFilesError(err.message || 'Не удалось загрузить список файлов.'));
             }
         }
 
         loadFiles();
-    }, [dispatch]);
+    }, [dispatch, targetUserId]);
 
     async function handleUpload(event) {
         event.preventDefault();
@@ -65,7 +70,7 @@ function StoragePage() {
 
         setUploading(true);
         try {
-            const data = await uploadFile({ file: selectedFile, comment });
+            const data = await uploadFile({ file: selectedFile, comment, userId: targetUserId });
             dispatch(addFileItem(data.file));
             setSelectedFile(null);
             setComment('');
@@ -153,8 +158,8 @@ function StoragePage() {
     function refreshFilesAfterDownload() {
         setTimeout(async () => {
             try {
-                const data = await fetchFiles();
-                dispatch(setFilesList(data.files));
+                const data = await fetchFiles(targetUserId);
+                dispatch(setFilesList(data));
             } catch {
                 // Ignore background refresh errors
             }
@@ -196,6 +201,17 @@ function StoragePage() {
     return (
         <section>
             <h1>Файловое хранилище</h1>
+
+            {owner && currentUser && owner.id !== currentUser.id && (
+                <div className="storage-owner-banner">
+                    <span>
+                        Хранилище пользователя: <strong>{owner.full_name}</strong> ({owner.username})
+                    </span>
+                    <Link to="/admin" className="btn">
+                        Назад к пользователям
+                    </Link>
+                </div>
+            )}
 
             <div className="upload-box">
                 <h2>Загрузить новый файл</h2>

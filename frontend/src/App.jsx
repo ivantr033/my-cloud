@@ -9,6 +9,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import { clearAuthUser, setAuthUser } from './store/actions';
 import StoragePage from './pages/StoragePage';
+import AdminPage from './pages/AdminPage';
 
 function App() {
     const dispatch = useDispatch();
@@ -47,7 +48,7 @@ function App() {
                         path="/admin"
                         element={
                             <ProtectedRoute requireAdmin>
-                                <div>Панель администратора</div>
+                                <AdminPage />
                             </ProtectedRoute>
                         }
                     />
