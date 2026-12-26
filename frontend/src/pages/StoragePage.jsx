@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { fetchFiles, uploadFile } from '../api/filesApi';
+import { deleteFile, fetchFiles, updateFile, uploadFile } from '../api/filesApi';
 import {
     addFileItem,
+    removeFileItem,
     setFilesError,
     setFilesList,
     setFilesLoading,
+    updateFileItem,
 } from '../store/actions';
 import { formatDateTime, formatFileSize } from '../utils/formatters';
 
@@ -19,6 +21,13 @@ function StoragePage() {
     const [uploading, setUploading] = useState(false);
     const [uploadError, setUploadError] = useState('');
     const [uploadSuccess, setUploadSuccess] = useState('');
+
+    const [editingId, setEditingId] = useState(null);
+    const [editName, setEditName] = useState('');
+    const [editComment, setEditComment] = useState('');
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [actionError, setActionError] = useState('');
+    const [actionSuccess, setActionSuccess] = useState('');
 
     useEffect(() => {
         async function loadFiles() {
@@ -65,6 +74,72 @@ function StoragePage() {
         }
     }
 
+    function startEditing(file) {
+        setEditingId(file.id);
+        setEditName(file.original_name);
+        setEditComment(file.comment || '');
+        setActionError('');
+        setActionSuccess('');
+    }
+
+    function cancelEditing() {
+        setEditingId(null);
+        setEditName('');
+        setEditComment('');
+    }
+
+    async function handleSaveEdit(fileId) {
+        setActionError('');
+        setActionSuccess('');
+
+        const trimmedName = editName.trim();
+        if (!trimmedName) {
+            setActionError('Имя файла не может быть пустым.');
+            return;
+        }
+
+        setSavingEdit(true);
+        try {
+            const data = await updateFile(fileId, {
+                original_name: trimmedName,
+                comment: editComment,
+            });
+            dispatch(updateFileItem(data.file));
+            setEditingId(null);
+            setActionSuccess('Изменения сохранены.');
+        } catch (err) {
+            if (err.data?.original_name && Array.isArray(err.data.original_name)) {
+                setActionError(err.data.original_name[0]);
+            } else if (err.data?.comment && Array.isArray(err.data.comment)) {
+                setActionError(err.data.comment[0]);
+            } else {
+                setActionError(err.message || 'Не удалось обновить данные файла.');
+            }
+        } finally {
+            setSavingEdit(false);
+        }
+    }
+
+    async function handleDelete(file) {
+        setActionError('');
+        setActionSuccess('');
+
+        if (!window.confirm(`Удалить файл «${file.original_name}»?`)) {
+            return;
+        }
+
+        try {
+            await deleteFile(file.id);
+            dispatch(removeFileItem(file.id));
+            if (editingId === file.id) {
+                cancelEditing();
+            }
+            setActionSuccess('Файл удалён.');
+        } catch (err) {
+            setActionError(err.message || 'Не удалось удалить файл.');
+        }
+    }
+
     return (
         <section>
             <h1>Файловое хранилище</h1>
@@ -108,6 +183,8 @@ function StoragePage() {
             </div>
 
             {error && <div className="form-error">{error}</div>}
+            {actionError && <div className="form-error">{actionError}</div>}
+            {actionSuccess && <div className="form-success">{actionSuccess}</div>}
 
             {loading ? (
                 <p>Загрузка списка файлов...</p>
@@ -122,18 +199,85 @@ function StoragePage() {
                             <th>Размер</th>
                             <th>Дата загрузки</th>
                             <th>Последнее скачивание</th>
+                            <th>Действия</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {items.map((file) => (
-                            <tr key={file.id}>
-                                <td>{file.original_name}</td>
-                                <td>{file.comment || '—'}</td>
-                                <td>{formatFileSize(file.size)}</td>
-                                <td>{formatDateTime(file.uploaded_at)}</td>
-                                <td>{formatDateTime(file.last_downloaded_at)}</td>
-                            </tr>
-                        ))}
+                        {items.map((file) => {
+                            const isEditing = editingId === file.id;
+                            return (
+                                <tr key={file.id}>
+                                    <td>
+                                        {isEditing ? (
+                                            <input
+                                                type="text"
+                                                className="form-input"
+                                                value={editName}
+                                                onChange={(e) => setEditName(e.target.value)}
+                                            />
+                                        ) : (
+                                            file.original_name
+                                        )}
+                                    </td>
+                                    <td>
+                                        {isEditing ? (
+                                            <input
+                                                type="text"
+                                                className="form-input"
+                                                value={editComment}
+                                                onChange={(e) => setEditComment(e.target.value)}
+                                            />
+                                        ) : (
+                                            file.comment || '—'
+                                        )}
+                                    </td>
+                                    <td>{formatFileSize(file.size)}</td>
+                                    <td>{formatDateTime(file.uploaded_at)}</td>
+                                    <td>{formatDateTime(file.last_downloaded_at)}</td>
+                                    <td>
+                                        <div className="table-actions">
+                                            {isEditing ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        className="btn"
+                                                        disabled={savingEdit}
+                                                        onClick={() => handleSaveEdit(file.id)}
+                                                    >
+                                                        Сохранить
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn"
+                                                        disabled={savingEdit}
+                                                        onClick={cancelEditing}
+                                                    >
+                                                        Отмена
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        className="btn"
+                                                        onClick={() => startEditing(file)}
+                                                    >
+                                                        Переименовать / Комментарий
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-danger"
+                                                        onClick={() => handleDelete(file)}
+                                                    >
+                                                        Удалить
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            );
+                        })}
                     </tbody>
                 </table>
             )}

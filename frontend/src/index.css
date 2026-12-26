@@ -110,3 +110,13 @@ body {
     padding: 8px;
     text-align: left;
 }
+
+.table-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.btn-danger {
+    color: #b91c1c;
+}

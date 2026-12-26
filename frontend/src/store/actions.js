@@ -7,6 +7,9 @@ export const FILES_ADD_ITEM = 'files/ADD_ITEM';
 export const FILES_SET_LOADING = 'files/SET_LOADING';
 export const FILES_SET_ERROR = 'files/SET_ERROR';
 
+export const FILES_UPDATE_ITEM = 'files/UPDATE_ITEM';
+export const FILES_REMOVE_ITEM = 'files/REMOVE_ITEM';
+
 export function setAuthUser(user) {
     return { type: AUTH_SET_USER, payload: user };
 }
@@ -33,4 +36,12 @@ export function setFilesLoading(loading) {
 
 export function setFilesError(error) {
     return { type: FILES_SET_ERROR, payload: error };
+}
+
+export function updateFileItem(file) {
+    return { type: FILES_UPDATE_ITEM, payload: file };
+}
+
+export function removeFileItem(fileId) {
+    return { type: FILES_REMOVE_ITEM, payload: fileId };
 }

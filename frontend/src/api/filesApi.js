@@ -14,3 +14,16 @@ export function uploadFile({ file, comment }) {
         body: formData,
     });
 }
+
+export function updateFile(fileId, payload) {
+    return apiRequest(`/api/files/${fileId}/`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function deleteFile(fileId) {
+    return apiRequest(`/api/files/${fileId}/`, {
+        method: 'DELETE',
+    });
+}

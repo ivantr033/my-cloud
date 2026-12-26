@@ -1,6 +1,7 @@
 from django.urls import path
-from .views import FileListUploadView
+from .views import FileDetailView, FileListUploadView
 
 urlpatterns = [
     path("", FileListUploadView.as_view(), name="file-list-upload"),
+    path("<int:file_id>/", FileDetailView.as_view(), name="file-detail"),
 ]

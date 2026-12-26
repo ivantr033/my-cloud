@@ -4,6 +4,8 @@ import {
     FILES_SET_ERROR,
     FILES_SET_LIST,
     FILES_SET_LOADING,
+    FILES_UPDATE_ITEM,
+    FILES_REMOVE_ITEM,
 } from './actions';
 
 const initialState = {
@@ -20,6 +22,10 @@ export function filesReducer(state = initialState, action) {
             return { ...state, items: action.payload, loading: false, error: '' };
         case FILES_ADD_ITEM:
             return { ...state, items: [action.payload, ...state.items] };
+        case FILES_UPDATE_ITEM:
+            return { ...state, items: state.items.map(item => item.id === action.payload.id ? action.payload : item) };
+        case FILES_REMOVE_ITEM:
+            return { ...state, items: state.items.filter(item => item.id !== action.payload) };
         case FILES_SET_ERROR:
             return { ...state, loading: false, error: action.payload };
         case AUTH_CLEAR_USER:
